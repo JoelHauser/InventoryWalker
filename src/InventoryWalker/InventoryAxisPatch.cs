@@ -33,8 +33,13 @@ namespace InventoryWalker
     /// system's per frame sample, which is why opening or closing the inventory cannot interrupt
     /// a held direction and why releasing a key still stops the player.
     /// </summary>
-    internal static class InventoryAxisPatch
+    internal sealed class InventoryAxisPatch : InventoryWalkerTargetPatch
     {
+        /// <summary>SPT 5: a ModulePatch, one instance per target.</summary>
+        internal InventoryAxisPatch(System.Reflection.MethodBase target) : base(target)
+        {
+        }
+
         /// <summary>
         /// Whether the gate was open on the previous frame, so the log can record the two
         /// transitions rather than a line every frame.
@@ -82,7 +87,8 @@ namespace InventoryWalker
         /// Returns false to skip the original, which is the whole point: the original is the
         /// assignment of null.
         /// </summary>
-        internal static bool Prefix(object __instance, ref float[] axes)
+        [SPTushonka.Reflection.Patching.PatchPrefix]
+        internal static bool Prefix(object __instance, ref Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<float> axes)
         {
             try
             {

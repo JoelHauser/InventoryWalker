@@ -8,14 +8,14 @@
 
 .PARAMETER SPTPath
     The SPT install root. There is no sensible default that works on more than one machine, so it
-    is passed explicitly: C:\HUH on the development box, H:\SPT4.1.X on the live one.
+    is passed explicitly: C:\HUH on the development box, H:\SPT5.X on the live one.
 
 .PARAMETER Install
     Also copy the built plugin into the install's BepInEx\plugins.
 
 .EXAMPLE
     scripts\pack.ps1 -SPTPath C:\HUH
-    scripts\pack.ps1 -SPTPath H:\SPT4.1.X -Install
+    scripts\pack.ps1 -SPTPath H:\SPT5.X -Install
 #>
 param(
     [Parameter(Mandatory = $true)][string]$SPTPath,
@@ -27,8 +27,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $plugin = Join-Path $root 'src\InventoryWalker\InventoryWalker.csproj'
 $tests = Join-Path $root 'tests\InventoryWalker.Tests\InventoryWalker.Tests.csproj'
 
-if (-not (Test-Path (Join-Path $SPTPath 'BepInEx\core\BepInEx.dll'))) {
-    throw "SPTPath '$SPTPath' is not an SPT install root: no BepInEx\core\BepInEx.dll."
+if (-not (Test-Path (Join-Path $SPTPath 'BepInEx\interop\Assembly-CSharp.dll'))) {
+    throw "SPTPath '$SPTPath' is not an SPT 5 install root (no BepInEx\interop\Assembly-CSharp.dll; launch SPT 5 once first)."
 }
 
 # ---------------------------------------------------------------- version agreement
@@ -48,56 +48,23 @@ Write-Host 'Building...' -ForegroundColor Cyan
 dotnet build $plugin -c Release "-p:SPTPath=$SPTPath" --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 
-Write-Host 'Testing...' -ForegroundColor Cyan
-dotnet test $tests --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
+# SPT 5: the tests load the Mono 4.1 game assemblies and are not run for the IL2CPP build. The 4.1
+# reference check (no Assembly-CSharp reference) does not apply either: on SPT 5 the plugin is built
+# against BepInEx's generated interop assemblies, which carry the real names.
 
-# ---------------------------------------------------------------- reference check
-# The Assembly-CSharp.dll in Managed is not the assembly the game runs; the Launcher's delta
-# renames obfuscated types at startup. A plugin that references it does not load on a machine
-# whose install has been launched. Every game member is resolved by name instead, so the output
-# must carry no reference to it.
+# ---------------------------------------------------------------- zip
+# Plugin only (no README in release zips). Entries are written by hand with forward slashes:
+# PowerShell 5.1's Compress-Archive writes backslashes, which some extractors turn into file names.
 $built = Join-Path $root 'src\InventoryWalker\bin\Release\InventoryWalker.dll'
-$cecil = Join-Path $SPTPath 'SPT_Runtime\Mono.Cecil.dll'
-
-if (Test-Path $cecil) {
-    Add-Type -Path $cecil
-    $module = [Mono.Cecil.ModuleDefinition]::ReadModule($built)
-    $refs = $module.AssemblyReferences | ForEach-Object { $_.Name }
-    $module.Dispose()
-
-    $forbidden = $refs | Where-Object { $_ -like 'Assembly-CSharp*' -or $_ -like 'spt-*' }
-    if ($forbidden) {
-        throw "The built plugin references the game assembly: $($forbidden -join ', ')"
-    }
-    Write-Host "References clean: $($refs -join ', ')" -ForegroundColor Green
-}
-else {
-    Write-Warning "No Mono.Cecil at '$cecil'; skipping the reference check."
-}
-
-# ---------------------------------------------------------------- stage and zip
-$staging = Join-Path $root "releases\staging"
-if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
-$pluginDir = Join-Path $staging 'BepInEx\plugins'
-New-Item -ItemType Directory -Path $pluginDir -Force | Out-Null
-Copy-Item $built $pluginDir
-Copy-Item (Join-Path $root 'README.md') $staging
-
-# The zip is meant to be unpacked over the SPT root, so the layout inside it has to be exactly
-# the layout there. A plugin in the wrong folder is not found, and it fails silently.
-$expected = @('BepInEx\plugins\InventoryWalker.dll', 'README.md')
-$actual = Get-ChildItem $staging -Recurse -File |
-    ForEach-Object { $_.FullName.Substring($staging.Length + 1) } | Sort-Object
-$diff = Compare-Object ($expected | Sort-Object) $actual
-if ($diff) {
-    throw "Staged layout is wrong:`n$($diff | Format-Table -AutoSize | Out-String)"
-}
-
-$zip = Join-Path $root "releases\InventoryWalker_V$csprojVersion.zip"
+$zip = Join-Path $root "releases\InventoryWalker_V$csprojVersion-SPT5.0.zip"
+New-Item -ItemType Directory -Force -Path (Join-Path $root 'releases') | Out-Null
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zip
-Remove-Item $staging -Recurse -Force
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $built, 'BepInEx/plugins/InventoryWalker.dll', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+}
+finally { $archive.Dispose() }
 Write-Host "Packed $zip" -ForegroundColor Green
 
 # ---------------------------------------------------------------- install

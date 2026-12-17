@@ -104,14 +104,14 @@ namespace InventoryWalker
         /// Length is read off the array rather than assumed, so a client that grows or shrinks
         /// the axis list cannot make this throw.
         /// </summary>
-        public static void KeepMovementOnly(float[] axes)
+        public static void KeepMovementOnly(System.Collections.Generic.IList<float> axes)
         {
             if (axes == null)
             {
                 return;
             }
 
-            for (int i = 0; i < axes.Length; i++)
+            for (int i = 0; i < axes.Count; i++)
             {
                 if (i == GameAxis.MoveX || i == GameAxis.MoveY)
                 {

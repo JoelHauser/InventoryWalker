@@ -22,8 +22,13 @@ namespace InventoryWalker
     /// body, a container). If that cannot be matched, it is measured from where the player stood
     /// when they opened it, which is within arm's reach of the loot anyway.
     /// </summary>
-    internal static class LootRange
+    internal sealed class LootRange : InventoryWalkerTargetPatch
     {
+        /// <summary>SPT 5: a ModulePatch, one instance per target.</summary>
+        internal LootRange(System.Reflection.MethodBase target) : base(target)
+        {
+        }
+
         private static ManualLogSource _log;
 
         /// <summary>Bumped per session, so a stale close callback cannot end a newer one.</summary>
@@ -43,7 +48,8 @@ namespace InventoryWalker
         /// Starts a session and wraps <paramref name="callback"/> to end it. Never blocks the
         /// original.
         /// </summary>
-        internal static void Prefix(object __instance, object loot, ref Action callback)
+        [SPTushonka.Reflection.Patching.PatchPrefix]
+        internal static void Prefix(object __instance, object loot, ref Il2CppSystem.Action callback)
         {
             try
             {
@@ -71,12 +77,14 @@ namespace InventoryWalker
                         : "Loot opened; no world object matched it, measuring the range from where it was opened.");
                 }
 
-                Action original = callback;
-                callback = () =>
+                Il2CppSystem.Action original = callback;
+                // IL2CPP: the game's Action is an Il2CppSystem delegate; a lambda converts to it only
+                // through System.Action.
+                callback = (System.Action)(() =>
                 {
                     End(session);
                     original?.Invoke();
-                };
+                });
             }
             catch (Exception e)
             {
@@ -119,7 +127,7 @@ namespace InventoryWalker
                     _anchorPosition = _anchor.position;
                 }
 
-                float distance = Vector3.Distance(_player.transform.position, _anchorPosition);
+                float distance = UMath.Distance(_player.transform.position, _anchorPosition);
                 if (!AxisGate.ShouldCloseLoot(distance, range))
                 {
                     return;

@@ -24,8 +24,13 @@ namespace InventoryWalker
     /// vanilla. It never lifts unless the axes came through the inventory gate this frame, which
     /// is what keeps cutscenes and scripted no-input zones, the flag's other writers, in charge.
     /// </summary>
-    internal static class OwnerAxesPatch
+    internal sealed class OwnerAxesPatch : InventoryWalkerTargetPatch
     {
+        /// <summary>SPT 5: a ModulePatch, one instance per target.</summary>
+        internal OwnerAxesPatch(System.Reflection.MethodBase target) : base(target)
+        {
+        }
+
         /// <summary>The <see cref="InventoryAxisPatch.Engagement"/> last logged about.</summary>
         private static int _loggedEngagement;
 
@@ -40,9 +45,10 @@ namespace InventoryWalker
         /// Clears the flag if it should be lifted, and says so in <paramref name="__state"/> so
         /// the finalizer knows to put it back.
         /// </summary>
-        internal static void Prefix(out bool __state)
+        [SPTushonka.Reflection.Patching.PatchPrefix]
+        internal static void Prefix(out EFT.EIgnoreInputSource? __state)
         {
-            __state = false;
+            __state = null;
 
             try
             {
@@ -51,14 +57,13 @@ namespace InventoryWalker
                     return;
                 }
 
-                ref bool ignoreInput = ref GameTypes.IgnoreInput;
-                bool lift = AxisGate.ShouldLiftIgnoreInput(true, ignoreInput);
+                // SPT 5: the lock is GamePlayerOwner._ignoreInputSource; only a screen's (Common) is lifted.
+                bool lift = AxisGate.ShouldLiftIgnoreInput(true, GameTypes.ScreenIgnoresInput);
                 Note(lift);
 
                 if (lift)
                 {
-                    ignoreInput = false;
-                    __state = true;
+                    __state = GameTypes.LiftScreenLock();
                 }
             }
             catch (Exception e)
@@ -71,11 +76,12 @@ namespace InventoryWalker
         }
 
         /// <summary>Puts the flag back, whatever happened in between.</summary>
-        internal static void Finalizer(bool __state)
+        [SPTushonka.Reflection.Patching.PatchFinalizer]
+        internal static void Finalizer(EFT.EIgnoreInputSource? __state)
         {
-            if (__state)
+            if (__state.HasValue)
             {
-                GameTypes.IgnoreInput = true;
+                GameTypes.Restore(__state.Value);
             }
         }
 

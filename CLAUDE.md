@@ -10,6 +10,21 @@ run yet. The sibling repos' hardest lesson applied here in full: *an IL trace th
 success is not evidence of success.* 97 tests passed for a mod that did nothing, because the test
 model was written from the same incomplete reading.
 
+## SPT 5.0 port (branch spt-5.0, worktree H:\SPTMods\_spt5\InventoryWalker)
+
+State 2026-12-16: 0.4.0, installed in H:\SPT5.X, loads without errors on BepInEx be.86 / Il2CppInterop 1.6.25 / SPTushonka 40f94a9 (EFT
+1.3.5, IL2CPP). Committed locally, not pushed; no 5.0 release yet (Joel isn't ready). The zip in dist/ or releases/ predates this: rebuild it
+before any release. Fixes asked for on 5.0 stay on this branch: don't edit the 4.1 source for them without asking Joel.
+
+- **Every patch goes through SPT's `ModulePatch`** (`InventoryWalkerPatch.cs`): SPT will disable 5.0 client mods that patch with `[HarmonyPatch]`, `PatchAll` or
+  `harmony.Patch` (analyzer SPT0014; not enforced as of 2026-12-16). `InventoryAxisPatch`, `OwnerAxesPatch` and `LootRange` are themselves the patch classes.
+  All share the mod's Harmony id, so `UnpatchSelf` on it still takes them off. Where notes below say "Harmony hooks", on 5.0 read this.
+- Build: `dotnet build <client csproj> -c Release -p:SPTPath=H:/SPT5.X -p:DeployToSPT=false`. Then SPT's analyzer
+  (`SPTushonka.Analyzers.IL2CPP`) and SPTStudy's `tools/jitcheck`. IL2CPP traps and the ModulePatch recipe: H:\SPTMods\SPTStudy (trap 43, docs/12).
+- Known noise, not ours: `ProceduralWeaponAnimation.get_CurrentScope` ArgumentOutOfRange through our `TranslateAxes` patch, now and then.
+- Walking with the inventory open works in raid; the loot range on 5.0 isn't confirmed yet.
+
+
 ## The second gate, found by running it
 
 Read off the **patched** `H:\SPT4.1.X` assembly with `ilspycmd` (in `~/.dotnet/tools`). That

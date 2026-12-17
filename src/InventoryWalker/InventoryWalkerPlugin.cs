@@ -1,5 +1,7 @@
 using System;
 using BepInEx;
+using SPTushonka.Reflection.Il2Cpp;
+using BepInEx.Unity.IL2CPP;
 using BepInEx.Configuration;
 using HarmonyLib;
 
@@ -15,13 +17,18 @@ namespace InventoryWalker
     /// player walks out of range; it is optional, and walking works without it.
     /// </summary>
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-    public class InventoryWalkerPlugin : BaseUnityPlugin
+    public class InventoryWalkerPlugin : BasePlugin
     {
+        /// <summary>Set when the plugin could not start: its runner then does nothing.</summary>
+        internal static bool Disabled;
+
+        internal static BepInEx.Logging.ManualLogSource Logger;
+
         public const string PluginGuid = "com.mybutthasarash.inventorywalker";
         public const string PluginName = "Inventory Walker";
 
         /// <summary>Must match the csproj's Version. Two places, and they have to agree.</summary>
-        public const string PluginVersion = "0.3.0";
+        public const string PluginVersion = "0.4.0";
 
         /// <summary>
         /// Exposed so the patch can read it without a singleton lookup on every frame. Null until
@@ -33,10 +40,15 @@ namespace InventoryWalker
         internal static ConfigEntry<float> LootRangeMetres;
 
         /// <summary>Whether the loot range resolved and patched; Update does nothing otherwise.</summary>
-        private bool _lootRangeOn;
+        private static bool _lootRangeOn;
 
-        private void Awake()
+        public override void Load()
         {
+            Logger = Log;
+
+            // IL2CPP: BasePlugin is not a MonoBehaviour, so Unity callbacks run on an injected component.
+            Il2CppInjection.RegisterAll(typeof(InventoryWalkerPlugin).Assembly, Log);
+            AddComponent<InventoryWalkerPluginRunner>();
             MoveWhileInventoryOpen = Config.Bind(
                 "General",
                 "Move while the inventory is open",
@@ -69,13 +81,8 @@ namespace InventoryWalker
             Harmony harmony = new Harmony(PluginGuid);
             try
             {
-                harmony.Patch(
-                    GameTypes.TranslateAxes,
-                    prefix: new HarmonyMethod(typeof(InventoryAxisPatch), nameof(InventoryAxisPatch.Prefix)));
-                harmony.Patch(
-                    GameTypes.OwnerTranslateAxes,
-                    prefix: new HarmonyMethod(typeof(OwnerAxesPatch), nameof(OwnerAxesPatch.Prefix)),
-                    finalizer: new HarmonyMethod(typeof(OwnerAxesPatch), nameof(OwnerAxesPatch.Finalizer)));
+                new InventoryAxisPatch(GameTypes.TranslateAxes).Enable();
+                new OwnerAxesPatch(GameTypes.OwnerTranslateAxes).Enable();
             }
             catch (Exception e)
             {
@@ -89,9 +96,7 @@ namespace InventoryWalker
                 LootRange.SetLogger(Logger);
                 try
                 {
-                    harmony.Patch(
-                        GameTypes.ShowInventoryScreenLoot,
-                        prefix: new HarmonyMethod(typeof(LootRange), nameof(LootRange.Prefix)));
+                    new LootRange(GameTypes.ShowInventoryScreenLoot).Enable();
                     _lootRangeOn = true;
                 }
                 catch (Exception e)
@@ -104,12 +109,24 @@ namespace InventoryWalker
                            + (_lootRangeOn ? ", with the loot range." : ", without the loot range."));
         }
 
-        private void Update()
+        internal static void PluginUpdate()
         {
             if (_lootRangeOn)
             {
                 LootRange.Tick(LootRangeMetres.Value);
             }
+        }
+    }
+
+    /// <summary>Runs the plugin's Unity callbacks (BasePlugin itself is not a MonoBehaviour on IL2CPP).</summary>
+    public class InventoryWalkerPluginRunner : UnityEngine.MonoBehaviour
+    {
+        public InventoryWalkerPluginRunner(System.IntPtr pointer) : base(pointer) { }
+
+        private void Update()
+        {
+            if (InventoryWalkerPlugin.Disabled) return;
+            InventoryWalkerPlugin.PluginUpdate();
         }
     }
 }
