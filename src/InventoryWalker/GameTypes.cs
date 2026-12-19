@@ -134,7 +134,28 @@ namespace InventoryWalker
             EFT.InventoryLogic.Item root = itemOwner?.RootItem;
 
             // IL2CPP equality is by native pointer, so this is the same identity test as before.
-            return root != null && loot is EFT.InventoryLogic.Item shown && root == shown ? interactive.transform : null;
+            return root != null && loot is EFT.InventoryLogic.Item shown && root == shown ? TrackedTransformOf(interactive) : null;
+        }
+
+        /// <summary>
+        /// The transform the game itself tracks this object by, falling back to its root (0.3.1, issue #1).
+        /// <c>InteractableObject.TrackableTransform</c> is virtual: <c>Corpse</c> answers with the ragdoll's pelvis, which is where
+        /// the body is; its root transform stays where it died while the ragdoll simulates away from it. The interop call
+        /// dispatches virtually. Unity's comparison, so a destroyed transform falls back.
+        /// </summary>
+        private static UnityEngine.Transform TrackedTransformOf(InteractableObject interactive)
+        {
+            UnityEngine.Transform tracked = null;
+            try
+            {
+                tracked = interactive.TrackableTransform;
+            }
+            catch (System.Exception)
+            {
+                // a native failure costs accuracy on bodies, not the feature
+            }
+
+            return tracked != null ? tracked : interactive.transform;
         }
 
         /// <summary>Closes the inventory screen exactly as pressing Tab would.</summary>
